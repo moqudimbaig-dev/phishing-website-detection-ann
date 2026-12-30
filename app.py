@@ -1,51 +1,45 @@
-
-import json
+import os
 import joblib
 import gradio as gr
 import pandas as pd
 import tensorflow as tf
 
-# Load trained model and preprocessing files
-model = tf.keras.models.load_model("phishing_model.keras")
+# Load trained model and scaler
+model = tf.keras.models.load_model("model.keras")
 scaler = joblib.load("scaler.pkl")
 
-with open("features.json", "r") as f:
-    feature_names = json.load(f)
+# Original training feature order
+feature_names = [
+    'having_IP_Address', 'URL_Length', 'Shortining_Service',
+    'having_At_Symbol', 'double_slash_redirecting',
+    'Prefix_Suffix', 'having_Sub_Domain', 'SSLfinal_State',
+    'Domain_registeration_length', 'Favicon', 'port',
+    'HTTPS_token', 'Request_URL', 'URL_of_Anchor',
+    'Links_in_tags', 'SFH', 'Submitting_to_email',
+    'Abnormal_URL', 'Redirect', 'on_mouseover',
+    'RightClick', 'popUpWidnow', 'Iframe', 'age_of_domain',
+    'DNSRecord', 'web_traffic', 'Page_Rank', 'Google_Index',
+    'Links_pointing_to_page', 'Statistical_report'
+]
 
-
-# Prediction function
 def predict_phishing(*values):
-
     try:
-        # Convert user inputs into DataFrame
-        input_data = pd.DataFrame(
-            [list(values)],
-            columns=feature_names
-        )
+        data = pd.DataFrame([list(values)], columns=feature_names)
+        scaled_data = scaler.transform(data)
 
-        # Apply the same scaling used during training
-        scaled_data = scaler.transform(input_data)
-
-        # ANN prediction
         probability = float(
             model.predict(scaled_data, verbose=0)[0][0]
         )
 
-        # Classify result
         if probability > 0.5:
-            result = "LEGITIMATE WEBSITE"
-            confidence = probability * 100
-        else:
-            result = "PHISHING WEBSITE"
-            confidence = (1 - probability) * 100
+            return "LEGITIMATE WEBSITE", f"{probability * 100:.2f}%"
 
-        return result, f"{confidence:.2f}%"
+        return "PHISHING WEBSITE", f"{(1-probability) * 100:.2f}%"
 
     except Exception as e:
         return "Prediction Error", str(e)
 
 
-# Create input fields for all 30 features
 inputs = [
     gr.Dropdown(
         choices=[-1, 0, 1],
@@ -55,8 +49,6 @@ inputs = [
     for feature in feature_names
 ]
 
-
-# Create web application
 demo = gr.Interface(
     fn=predict_phishing,
     inputs=inputs,
@@ -65,16 +57,13 @@ demo = gr.Interface(
         gr.Textbox(label="Model Confidence")
     ],
     title="Phishing Website Detection Using ANN",
-    description=(
-        "Enter the 30 website features to predict "
-        "whether a website is Phishing or Legitimate."
-    ),
+    description="Enter website features to detect phishing websites.",
     submit_btn="Detect Website",
     clear_btn="Clear Inputs"
 )
 
-
-# Launch application
 if __name__ == "__main__":
-    demo.launch()
-
+    demo.launch(
+        server_name="0.0.0.0",
+        server_port=int(os.environ.get("PORT", "7860"))
+    )
